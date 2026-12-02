@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 0
 
       - id: review
-        uses: Eng-Elias/codetective@4a51517d83355d48a9be068d8c4299230adbca53
+        uses: Eng-Elias/codetective@48400ce7f14a6b38ef8bfdd7bf27dedca4bcfb69
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           version: v0.3.0-test.1

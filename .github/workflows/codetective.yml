@@ -7,6 +7,7 @@ permissions:
   contents: read
   pull-requests: write
   security-events: write
+  statuses: write
 
 concurrency:
   group: codetective-pr-${{ github.event.pull_request.number }}
@@ -15,24 +16,22 @@ concurrency:
 jobs:
   review:
     runs-on: ubuntu-latest
-    env:
-      CODETECTIVE_REPOSITORY: Eng-Elias/codetective-e2e-test
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
 
       - id: review
-        uses: Eng-Elias/codetective@4292786dbdc7016e18715cfbb38200b6c8a1db67
+        uses: Eng-Elias/codetective-action@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          version: v0.3.0-test.3
           scanners: opengrep,zizmor
           fail_on: high
           format: markdown
           publish: "true"
           annotations: "true"
           sarif_upload: auto
+          check_name: codetective
 
       - name: expose action outputs
         if: always()

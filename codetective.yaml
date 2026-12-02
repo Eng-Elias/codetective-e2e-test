@@ -1,0 +1,13 @@
+version: 1
+scanners:
+  disabled: []
+  timeout_sec: 600
+thresholds:
+  fail_on: high
+paths:
+  exclude:
+    - "generated/**"
+report:
+  format: markdown
+diff:
+  context_lines: 0

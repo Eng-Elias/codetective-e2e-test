@@ -1,0 +1,31 @@
+name: codetective-e2e
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: codetective-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    env:
+      CODETECTIVE_REPOSITORY: Eng-Elias/codetective-e2e-test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+
+      - uses: Eng-Elias/codetective@4a51517d83355d48a9be068d8c4299230adbca53
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          version: v0.3.0-test.1
+          scanners: opengrep,zizmor
+          fail_on: high
+          format: markdown
+          publish: "true"

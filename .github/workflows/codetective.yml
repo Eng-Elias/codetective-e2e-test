@@ -6,6 +6,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  security-events: write
 
 concurrency:
   group: codetective-pr-${{ github.event.pull_request.number }}
@@ -22,14 +23,16 @@ jobs:
           fetch-depth: 0
 
       - id: review
-        uses: Eng-Elias/codetective@48400ce7f14a6b38ef8bfdd7bf27dedca4bcfb69
+        uses: Eng-Elias/codetective@3b8a42dba3c2a658735a6ba08e7876449a5a93ab
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          version: v0.3.0-test.1
+          version: v0.3.0-test.2
           scanners: opengrep,zizmor
           fail_on: high
           format: markdown
           publish: "true"
+          annotations: "true"
+          sarif_upload: auto
 
       - name: expose action outputs
         if: always()

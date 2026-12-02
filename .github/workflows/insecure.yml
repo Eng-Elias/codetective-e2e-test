@@ -1,0 +1,16 @@
+name: insecure-sample
+
+on:
+  pull_request_target:
+
+permissions:
+  contents: write
+
+jobs:
+  dangerous:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: echo "${{ github.event.pull_request.title }}"

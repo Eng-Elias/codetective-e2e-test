@@ -23,10 +23,10 @@ jobs:
           fetch-depth: 0
 
       - id: review
-        uses: Eng-Elias/codetective@3b8a42dba3c2a658735a6ba08e7876449a5a93ab
+        uses: Eng-Elias/codetective@4292786dbdc7016e18715cfbb38200b6c8a1db67
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          version: v0.3.0-test.2
+          version: v0.3.0-test.3
           scanners: opengrep,zizmor
           fail_on: high
           format: markdown

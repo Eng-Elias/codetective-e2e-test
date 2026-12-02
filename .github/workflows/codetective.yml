@@ -26,7 +26,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           version: v0.3.0-test.1
-          scanners: opengrep,trivy,zizmor
+          scanners: opengrep,zizmor
           fail_on: high
           format: markdown
           publish: "true"

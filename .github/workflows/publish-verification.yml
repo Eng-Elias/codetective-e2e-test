@@ -67,7 +67,6 @@ jobs:
           format: markdown
           publish: "false"
           full_scan: "true"
-          path: app
 
       - name: expose action outputs
         if: always()

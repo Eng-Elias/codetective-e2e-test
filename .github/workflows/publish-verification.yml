@@ -1,0 +1,78 @@
+name: publish-verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: codetective engine version to verify
+        required: true
+        default: v0.3.3
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  binary-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: download and verify release binary
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          ASSET="codetective_${VERSION#v}_linux_amd64.tar.gz"
+          BASE="https://github.com/Eng-Elias/codetective/releases/download/${VERSION}"
+          curl -fLsS "${BASE}/${ASSET}" -o "$ASSET"
+          curl -fLsS "${BASE}/checksums.txt" -o checksums.txt
+          sha256sum -c checksums.txt --ignore-missing
+          tar -xzf "$ASSET"
+          ./codetective version
+
+  container-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: pull and smoke-test image tags
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          MAJOR_MINOR="$(printf '%s' "$VERSION" | sed -E 's/^v([0-9]+\.[0-9]+)\..*/v\1/')"
+          MAJOR="$(printf '%s' "$VERSION" | sed -E 's/^v([0-9]+)\..*/v\1/')"
+          for tag in "$VERSION" "$MAJOR_MINOR" "$MAJOR" latest; do
+            docker pull "ghcr.io/eng-elias/codetective:${tag}"
+          done
+          docker run --rm "ghcr.io/eng-elias/codetective:${VERSION}" version
+          docker run --rm "ghcr.io/eng-elias/codetective:${VERSION}" list-scanners
+          for tag in "$MAJOR_MINOR" "$MAJOR" latest; do
+            echo "${tag}: $(docker image inspect "ghcr.io/eng-elias/codetective:${tag}" --format '{{index .RepoDigests 0}}')"
+          done
+          echo "${VERSION}: $(docker image inspect "ghcr.io/eng-elias/codetective:${VERSION}" --format '{{index .RepoDigests 0}}')"
+
+  github-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: review
+        uses: Eng-Elias/codetective-action@v1
+        with:
+          scanners: opengrep
+          fail_on: never
+          format: markdown
+          publish: "false"
+          full_scan: "true"
+          path: app
+
+      - name: expose action outputs
+        if: always()
+        run: |
+          echo "findings_count=${{ steps.review.outputs.findings_count }}"
+          echo "exit_code=${{ steps.review.outputs.exit_code }}"
+          echo "sarif_path=${{ steps.review.outputs.sarif_path }}"
+          echo "report_path=${{ steps.review.outputs.report_path }}"

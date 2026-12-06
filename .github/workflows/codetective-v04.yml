@@ -76,9 +76,12 @@ jobs:
           set -u -o pipefail
           ARGS=(scan . --base "${EVENT_BASE_SHA:-HEAD~1}" --head "${EVENT_HEAD_SHA:-HEAD}"
                 --format markdown --output "$RUNNER_TEMP/report.md"
-                --fail-on high --publish github --check-name codetective-v04)
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ "${AI_REVIEW:-true}" = "true" ]; then
-            ARGS+=(--ai-review)
+                --fail-on high --check-name codetective-v04)
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            ARGS+=(--publish github)
+            if [ "${AI_REVIEW:-true}" = "true" ]; then
+              ARGS+=(--ai-review)
+            fi
           fi
           set +e
           "$RUNNER_TEMP/codetective" "${ARGS[@]}"

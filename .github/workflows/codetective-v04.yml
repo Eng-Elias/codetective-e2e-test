@@ -1,0 +1,106 @@
+name: codetective-v04
+
+# Exercises a codetective engine built from source (default: dev branch)
+# against this repo — used to e2e-test unreleased versions before they
+# ship as action releases. Set engine_ref via workflow_dispatch to test
+# a specific branch/tag.
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      engine_ref:
+        description: codetective engine git ref to build (branch/tag/SHA)
+        required: false
+        default: dev
+        type: string
+      ai_review:
+        description: pass --ai-review to the scan
+        required: false
+        default: "true"
+        type: choice
+        options: ["true", "false"]
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+  statuses: write
+
+concurrency:
+  group: codetective-v04-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: checkout codetective engine
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Eng-Elias/codetective
+          ref: ${{ inputs.engine_ref || 'dev' }}
+          path: codetective-engine
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: codetective-engine/go.mod
+          cache-dependency-path: codetective-engine/go.sum
+
+      - name: build engine
+        working-directory: codetective-engine
+        run: |
+          go build -o "$RUNNER_TEMP/codetective" ./cmd/codetective
+          # findRulesDirs looks next to the executable — ship the ruleset too
+          cp -r rules "$RUNNER_TEMP/rules"
+
+      - name: llm doctor (informational)
+        continue-on-error: true
+        env:
+          OPENCODE_GO_KEY: ${{ secrets.OPENCODE_GO_KEY }}
+        run: |
+          "$RUNNER_TEMP/codetective" llm doctor . || true
+
+      - name: scan + publish
+        id: scan
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_GO_KEY: ${{ secrets.OPENCODE_GO_KEY }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AI_REVIEW: ${{ inputs.ai_review || 'true' }}
+        run: |
+          set -u -o pipefail
+          ARGS=(scan . --base "${EVENT_BASE_SHA:-HEAD~1}" --head "${EVENT_HEAD_SHA:-HEAD}"
+                --format markdown --output "$RUNNER_TEMP/report.md"
+                --fail-on high --check-name codetective-v04)
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            ARGS+=(--publish github)
+            if [ "${AI_REVIEW:-true}" = "true" ]; then
+              ARGS+=(--ai-review)
+            fi
+          fi
+          set +e
+          "$RUNNER_TEMP/codetective" "${ARGS[@]}"
+          CODE=$?
+          set -e
+          echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
+          FC=$(grep -c '^- \*\*' "$RUNNER_TEMP/report.md" 2>/dev/null || true)
+          echo "findings_count=${FC:-0}" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: report outputs
+        if: always()
+        env:
+          EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
+          FINDINGS_COUNT: ${{ steps.scan.outputs.findings_count }}
+        run: |
+          echo "exit_code=${EXIT_CODE}"
+          echo "findings_count=${FINDINGS_COUNT}"

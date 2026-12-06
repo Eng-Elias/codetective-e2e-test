@@ -92,7 +92,8 @@ jobs:
           CODE=$?
           set -e
           echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "findings_count=$(grep -c '^- \*\*' "$RUNNER_TEMP/report.md" 2>/dev/null || echo 0)" >> "$GITHUB_OUTPUT"
+          FC=$(grep -c '^- \*\*' "$RUNNER_TEMP/report.md" 2>/dev/null || true)
+          echo "findings_count=${FC:-0}" >> "$GITHUB_OUTPUT"
           exit 0
 
       - name: report outputs

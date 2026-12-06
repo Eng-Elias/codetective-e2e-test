@@ -76,11 +76,13 @@ jobs:
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           AI_REVIEW: ${{ inputs.ai_review || 'true' }}
+          SARIF_UPLOAD: ${{ vars.E2E_SARIF_UPLOAD || 'auto' }}
         run: |
           set -u -o pipefail
           ARGS=(scan . --base "${EVENT_BASE_SHA:-HEAD~1}" --head "${EVENT_HEAD_SHA:-HEAD}"
                 --format markdown --output "$RUNNER_TEMP/report.md"
-                --fail-on high --check-name codetective-v04 --annotations=true)
+                --fail-on high --check-name codetective-v04 --annotations=true
+                --upload-sarif "$SARIF_UPLOAD")
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             ARGS+=(--publish github)
             if [ "${AI_REVIEW:-true}" = "true" ]; then

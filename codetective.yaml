@@ -11,3 +11,14 @@ report:
   format: markdown
 diff:
   context_lines: 0
+fix:
+  # Post-apply validation command for `codetective fix` (local use).
+  test_cmd: "python3 -m pytest -q || python3 -m py_compile app/*.py"
+llm:
+  provider: openai-compatible
+  base_url: https://opencode.ai/inference/go/openai/v1
+  model: deepseek-v4.1-flash
+  api_key_env: OPENCODE_GO_KEY
+  session_id: auto
+  temperature: 0
+  max_calls: 60

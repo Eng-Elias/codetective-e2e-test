@@ -54,7 +54,10 @@ jobs:
 
       - name: build engine
         working-directory: codetective-engine
-        run: go build -o "$RUNNER_TEMP/codetective" ./cmd/codetective
+        run: |
+          go build -o "$RUNNER_TEMP/codetective" ./cmd/codetective
+          # findRulesDirs looks next to the executable — ship the ruleset too
+          cp -r rules "$RUNNER_TEMP/rules"
 
       - name: llm doctor (informational)
         continue-on-error: true

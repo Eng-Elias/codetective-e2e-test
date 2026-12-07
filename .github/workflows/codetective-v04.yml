@@ -65,7 +65,11 @@ jobs:
         continue-on-error: true
         env:
           OPENCODE_GO_KEY: ${{ secrets.OPENCODE_GO_KEY }}
-          CODETECTIVE_LLM_TRUST_REPO_ENDPOINT: "1"
+          # Pin the LLM endpoint via operator-controlled env — this
+          # overrides (and thereby trusts) codetective.yaml's llm block,
+          # so a PR can't redirect credentials by editing the yaml.
+          CODETECTIVE_LLM_BASE_URL: https://opencode.ai/inference/go/openai/v1
+          CODETECTIVE_LLM_API_KEY_ENV: OPENCODE_GO_KEY
         run: |
           "$RUNNER_TEMP/codetective" llm doctor . || true
 
@@ -74,10 +78,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OPENCODE_GO_KEY: ${{ secrets.OPENCODE_GO_KEY }}
-          # codetective distrusts repo-file llm.base_url/api_key_env in CI
-          # (a PR could redirect credentials); this repo's endpoint is
-          # operator-approved, so opt in explicitly.
-          CODETECTIVE_LLM_TRUST_REPO_ENDPOINT: "1"
+          # Endpoint pinned via env (see note above) — yaml llm.base_url
+          # and llm.api_key_env are overridden and thus trusted.
+          CODETECTIVE_LLM_BASE_URL: https://opencode.ai/inference/go/openai/v1
+          CODETECTIVE_LLM_API_KEY_ENV: OPENCODE_GO_KEY
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           AI_REVIEW: ${{ inputs.ai_review || 'true' }}
@@ -87,7 +91,7 @@ jobs:
           ARGS=(scan . --base "${EVENT_BASE_SHA:-HEAD~1}" --head "${EVENT_HEAD_SHA:-HEAD}"
                 --format markdown --output "$RUNNER_TEMP/report.md"
                 --fail-on high --check-name codetective-v04 --annotations=true
-                --upload-sarif "$SARIF_UPLOAD")
+                --upload-sarif "$SARIF_UPLOAD" --show-dropped)
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             ARGS+=(--publish github)
             if [ "${AI_REVIEW:-true}" = "true" ]; then

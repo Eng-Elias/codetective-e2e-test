@@ -4,7 +4,7 @@ name: codetective-commands
 # issue_comment workflows always run the DEFAULT-BRANCH copy of this file —
 # that is the security boundary: comment text is data, never eval'd.
 #
-# Builds the engine from source (engine_ref input, default v0.5-platforms)
+# Builds the engine from source (engine_ref input, default main)
 # so unreleased versions can be exercised before a release ships.
 
 on:
@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Eng-Elias/codetective
-          ref: ${{ vars.CODETECTIVE_ENGINE_REF || 'v0.5-platforms' }}
+          ref: ${{ vars.CODETECTIVE_ENGINE_REF || 'main' }}
           path: codetective-engine
           fetch-depth: 1
           persist-credentials: false

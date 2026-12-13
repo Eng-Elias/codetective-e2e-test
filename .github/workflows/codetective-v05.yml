@@ -1,6 +1,6 @@
 name: codetective-v05
 
-# Exercises a codetective engine built from source (default: v0.5-platforms)
+# Exercises a codetective engine built from source (default: main)
 # against this repo — used to e2e-test unreleased versions before they
 # ship as action releases. Set engine_ref via workflow_dispatch to test
 # a specific branch/tag.
@@ -17,7 +17,7 @@ on:
       engine_ref:
         description: codetective engine git ref to build (branch/tag/SHA)
         required: false
-        default: v0.5-platforms
+        default: main
         type: string
       ai_review:
         description: pass --ai-review to the scan
@@ -97,7 +97,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Eng-Elias/codetective
-          ref: ${{ inputs.engine_ref || 'v0.5-platforms' }}
+          ref: ${{ inputs.engine_ref || 'main' }}
           path: codetective-engine
           fetch-depth: 1
           persist-credentials: false

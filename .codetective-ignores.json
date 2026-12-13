@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-13T21:04:26Z",
+  "findings": [
+    {
+      "fingerprint": "fpv1:2d6e9170028dc4d6",
+      "severity": "",
+      "path": "",
+      "ignored": true,
+      "first_seen": "361171070dc65693b18fe0fb75578e6bdf500887",
+      "last_seen": "361171070dc65693b18fe0fb75578e6bdf500887"
+    }
+  ]
+}

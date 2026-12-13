@@ -1,0 +1,95 @@
+name: codetective-commands
+
+# Handles '@codetective <command>' comments on pull requests.
+# issue_comment workflows always run the DEFAULT-BRANCH copy of this file —
+# that is the security boundary: comment text is data, never eval'd.
+#
+# Builds the engine from source (engine_ref input, default v0.5-platforms)
+# so unreleased versions can be exercised before a release ships.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: codetective-commands-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  command:
+    # Only PR comments that mention @codetective; ignore everything else
+    # (issue comments on non-PR issues have no pull_request payload).
+    if: >-
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '@codetective')
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout codetective engine
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Eng-Elias/codetective
+          ref: ${{ vars.CODETECTIVE_ENGINE_REF || 'v0.5-platforms' }}
+          path: codetective-engine
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: codetective-engine/go.mod
+          cache-dependency-path: codetective-engine/go.sum
+
+      - name: build engine
+        working-directory: codetective-engine
+        run: go build -o "$RUNNER_TEMP/codetective" ./cmd/codetective
+
+      # 'review'/'summary' re-run the scan; 'ignore' persists to the same
+      # baseline cache the scan workflow uses; 'configuration' reads
+      # codetective.yaml from the repo checkout.
+      - name: checkout repo (for configuration command)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .codetective-baseline.json
+          key: codetective-baseline-${{ github.event.issue.number }}-${{ github.run_id }}
+          restore-keys: codetective-baseline-
+
+      - name: handle command
+        id: cmd
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -u -o pipefail
+          OUT=$("$RUNNER_TEMP/codetective" command \
+            --event-file "$GITHUB_EVENT_PATH" \
+            --provider github \
+            --token "$GITHUB_TOKEN" \
+            --baseline .codetective-baseline.json \
+            --config .)
+          echo "$OUT"
+          ACTION=$(echo "$OUT" | python3 -c 'import json,sys; print(json.load(sys.stdin)["action"])')
+          echo "action=$ACTION" >> "$GITHUB_OUTPUT"
+
+      - name: save baseline (ignore persistence)
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .codetective-baseline.json
+          key: codetective-baseline-${{ github.event.issue.number }}-${{ github.run_id }}
+
+      # 'review'/'summary' acknowledge only — the codetective-v05 workflow
+      # picks up the fresh state on the next push. A production setup would
+      # dispatch a re-scan here (e.g. gh workflow run / repository_dispatch).
+      - name: acknowledge rescan request
+        if: steps.cmd.outputs.action == 'scan'
+        run: |
+          echo "command requested a fresh scan; results appear on the next codetective-v05 run"

@@ -1,4 +1,11 @@
 version: 1
+# v0.5 e2e: exercise profile presets + per-path review instructions
+profile: balanced
+path_instructions:
+  - path: "docs/**"
+    skip: true
+  - path: "app.py"
+    instruction: "intentionally vulnerable e2e fixture — report findings normally, do not skip"
 scanners:
   disabled: []
   timeout_sec: 600

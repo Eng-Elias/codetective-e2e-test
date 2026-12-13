@@ -31,6 +31,10 @@ jobs:
       github.event.issue.pull_request &&
       contains(github.event.comment.body, '@codetective')
     runs-on: ubuntu-latest
+    # issue_comment is a low-trust trigger → cache defaults to read-only.
+    # We opt into write so '@codetective ignore' can persist the baseline.
+    # Safe here: the handler only appends fp markers; comment text is data.
+    cache-mode: write
     steps:
       - name: checkout codetective engine
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

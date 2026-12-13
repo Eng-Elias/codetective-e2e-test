@@ -89,6 +89,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OPENCODE_GO_KEY: ${{ secrets.OPENCODE_GO_KEY }}
+          # Pin the LLM endpoint via env — repo-controlled llm.base_url /
+          # api_key_env are refused in CI (prompt-injection guard).
+          CODETECTIVE_LLM_BASE_URL: https://opencode.ai/inference/go/openai/v1
+          CODETECTIVE_LLM_API_KEY_ENV: OPENCODE_GO_KEY
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           AI_REVIEW: ${{ inputs.ai_review || 'true' }}

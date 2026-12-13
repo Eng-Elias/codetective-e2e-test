@@ -15,6 +15,9 @@ permissions:
   contents: read
   issues: write
   pull-requests: write
+  # actions: write is required for actions/cache/save — without it the
+  # baseline write for '@codetective ignore' is silently dropped.
+  actions: write
 
 concurrency:
   group: codetective-commands-${{ github.event.issue.number }}

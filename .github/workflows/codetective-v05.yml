@@ -45,16 +45,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Baseline persistence: restore the newest cache entry for this repo,
-      # save a fresh one after the scan. PRs restore-keys fall back to any
-      # prior baseline so deltas accumulate across pushes.
+      # Baseline persistence: one repo-level cache namespace shared with the
+      # codetective-commands workflow so '@codetective ignore' survives
+      # re-scans. Restore picks the most recently saved entry.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .codetective-baseline.json
-          key: codetective-baseline-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}
-          restore-keys: |
-            codetective-baseline-${{ github.head_ref || github.ref_name }}-
-            codetective-baseline-
+          key: codetective-baseline-${{ github.repository }}-${{ github.run_id }}
+          restore-keys: codetective-baseline-${{ github.repository }}-
 
       - name: checkout codetective engine
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -125,7 +123,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .codetective-baseline.json
-          key: codetective-baseline-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}
+          key: codetective-baseline-${{ github.repository }}-${{ github.run_id }}
 
       - name: report outputs
         if: always()

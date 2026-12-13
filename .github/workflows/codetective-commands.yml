@@ -12,12 +12,9 @@ on:
     types: [created]
 
 permissions:
-  contents: read
+  contents: write # commit .codetective-ignores.json to the default branch
   issues: write
   pull-requests: write
-  # actions: write is required for actions/cache/save — without it the
-  # baseline write for '@codetective ignore' is silently dropped.
-  actions: write
 
 concurrency:
   group: codetective-commands-${{ github.event.issue.number }}
@@ -31,10 +28,6 @@ jobs:
       github.event.issue.pull_request &&
       contains(github.event.comment.body, '@codetective')
     runs-on: ubuntu-latest
-    # issue_comment is a low-trust trigger → cache defaults to read-only.
-    # We opt into write so '@codetective ignore' can persist the baseline.
-    # Safe here: the handler only appends fp markers; comment text is data.
-    cache-mode: write
     steps:
       - name: checkout codetective engine
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -54,25 +47,61 @@ jobs:
         working-directory: codetective-engine
         run: go build -o "$RUNNER_TEMP/codetective" ./cmd/codetective
 
-      # 'review'/'summary' re-run the scan; 'ignore' persists to the same
-      # baseline cache the scan workflow uses; 'configuration' reads
-      # codetective.yaml from the repo checkout.
-      - name: checkout repo (for configuration command)
+      # 'configuration' reads codetective.yaml from the repo checkout.
+      - name: checkout repo
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 1
           persist-credentials: false
 
-      # Same repo-level baseline cache namespace as codetective-v05 so
-      # 'ignore' markers are visible to subsequent scans.
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: .codetective-baseline.json
-          key: codetective-baseline-${{ github.repository }}-${{ github.run_id }}
-          restore-keys: codetective-baseline-${{ github.repository }}-
+      # Ignore markers live in .codetective-ignores.json committed to the
+      # default branch — actions/cache is branch-scoped and cannot share
+      # state between issue_comment (default branch) and pull_request
+      # (PR scope) workflows. The file uses the baseline schema; only
+      # entries with ignored:true matter.
+      - name: fetch ignore list
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u -o pipefail
+          if gh api "repos/${{ github.repository }}/contents/.codetective-ignores.json?ref=${{ github.event.repository.default_branch }}" \
+               --jq .content | base64 -d > .codetective-ignores.json 2>/dev/null; then
+            echo "loaded existing ignore list"
+          else
+            printf '{"version":1,"findings":[]}\n' > .codetective-ignores.json
+            echo "no ignore list yet — starting empty"
+          fi
+          cp .codetective-ignores.json .codetective-ignores.before.json
+
+      # Security boundary: only repo members may run commands. Without
+      # this, anyone could '@codetective ignore' real findings on a PR.
+      - name: check commenter permission
+        id: perm
+        run: |
+          ASSOC=$(jq -r '.comment.author_association // "NONE"' "$GITHUB_EVENT_PATH")
+          echo "author_association=$ASSOC"
+          case "$ASSOC" in
+            OWNER|MEMBER|COLLABORATOR) echo "allowed=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "allowed=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: deny non-member command
+        if: steps.perm.outputs.allowed != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -u -o pipefail
+          ISSUE=$(jq -r '.issue.number' "$GITHUB_EVENT_PATH")
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
+            -d '{"body":"**codetective** — sorry, `@codetective` commands require write access to this repository."}' >/dev/null
 
       - name: handle command
         id: cmd
+        if: steps.perm.outputs.allowed == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -82,18 +111,41 @@ jobs:
             --event-file "$GITHUB_EVENT_PATH" \
             --provider github \
             --token "$GITHUB_TOKEN" \
-            --baseline .codetective-baseline.json \
+            --baseline .codetective-ignores.json \
             --config .)
           echo "$OUT"
           ACTION=$(echo "$OUT" | python3 -c 'import json,sys; print(json.load(sys.stdin)["action"])')
           echo "action=$ACTION" >> "$GITHUB_OUTPUT"
 
-      - name: save baseline (ignore persistence)
-        if: always()
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: .codetective-baseline.json
-          key: codetective-baseline-${{ github.repository }}-${{ github.run_id }}
+      # Persist the ignore list back to the default branch so scan
+      # workflows (any branch/PR scope) can read it. PUT contents needs
+      # the blob sha for updates; retry once on a 409 race.
+      - name: commit ignore list
+        if: steps.cmd.outputs.action != '' && steps.perm.outputs.allowed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u -o pipefail
+          if cmp -s .codetective-ignores.before.json .codetective-ignores.json; then
+            echo "ignore list unchanged — nothing to commit"
+            exit 0
+          fi
+          BRANCH="${{ github.event.repository.default_branch }}"
+          CONTENT=$(base64 -w0 .codetective-ignores.json)
+          for attempt in 1 2; do
+            SHA=$(gh api "repos/${{ github.repository }}/contents/.codetective-ignores.json?ref=$BRANCH" --jq .sha 2>/dev/null || true)
+            if [ -n "$SHA" ]; then
+              gh api -X PUT "repos/${{ github.repository }}/contents/.codetective-ignores.json" \
+                -f message="codetective: update ignore list" \
+                -f content="$CONTENT" -f sha="$SHA" -f branch="$BRANCH" && exit 0
+            else
+              gh api -X PUT "repos/${{ github.repository }}/contents/.codetective-ignores.json" \
+                -f message="codetective: update ignore list" \
+                -f content="$CONTENT" -f branch="$BRANCH" && exit 0
+            fi
+            sleep 2
+          done
+          echo "::warning::failed to commit ignore list after 2 attempts"
 
       # 'review'/'summary' acknowledge only — the codetective-v05 workflow
       # picks up the fresh state on the next push. A production setup would

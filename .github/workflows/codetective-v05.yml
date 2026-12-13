@@ -45,14 +45,53 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Baseline persistence: one repo-level cache namespace shared with the
-      # codetective-commands workflow so '@codetective ignore' survives
-      # re-scans. Restore picks the most recently saved entry.
+      # Baseline persistence via actions/cache — PR-scoped, so deltas
+      # accumulate across pushes on this PR. '@codetective ignore' markers
+      # are NOT here: they live in .codetective-ignores.json on the default
+      # branch (cache cannot cross the issue_comment/pull_request scope
+      # boundary) and are merged in below.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .codetective-baseline.json
           key: codetective-baseline-${{ github.repository }}-${{ github.run_id }}
           restore-keys: codetective-baseline-${{ github.repository }}-
+
+      # Fetch repo-global ignore markers maintained by '@codetective
+      # ignore' (committed to the default branch by codetective-commands).
+      - name: fetch ignore list
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u -o pipefail
+          if gh api "repos/${{ github.repository }}/contents/.codetective-ignores.json?ref=${{ github.event.repository.default_branch }}" \
+               --jq .content | base64 -d > .codetective-ignores.json 2>/dev/null; then
+            echo "loaded ignore list"
+          else
+            printf '{"version":1,"findings":[]}\n' > .codetective-ignores.json
+          fi
+
+      # Merge ignore markers into the restored baseline: entries already
+      # present get ignored:true; bare markers absent from the baseline
+      # are appended. Rich entry metadata is preserved on collision.
+      - name: merge ignore list into baseline
+        run: |
+          set -eu -o pipefail
+          [ -f .codetective-baseline.json ] || printf '{"version":1,"findings":[]}\n' > .codetective-baseline.json
+          jq -s '
+            .[0] as $s |
+            (.[1].findings // []) as $ig |
+            ([$ig[] | select(.ignored == true)]) as $ign |
+            ([$ign[].fingerprint]) as $fps |
+            ([$s.findings[]?.fingerprint]) as $have |
+            $s * {findings: (
+              ([$s.findings[]? | if (.fingerprint as $fp | $fps | index($fp)) then .ignored = true else . end]) +
+              ([$ign[] | select(.fingerprint as $fp | $have | index($fp) | not) |
+                 {fingerprint: .fingerprint, ignored: true,
+                  first_seen: (.first_seen // ""), last_seen: (.last_seen // "")}])
+            )}
+          ' .codetective-baseline.json .codetective-ignores.json > .codetective-baseline.merged.json
+          mv .codetective-baseline.merged.json .codetective-baseline.json
+          echo "merged $(jq '.findings | map(select(.ignored == true)) | length' .codetective-baseline.json) ignore marker(s)"
 
       - name: checkout codetective engine
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
